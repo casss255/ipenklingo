@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FILES = ['util', 'i18n', 'icons', 'courses-en', 'courses-zh', 'courses', 'judge', 'lesson', 'state', 'speech', 'views', 'app'];
+const FILES = ['util', 'i18n', 'icons', 'courses-en', 'courses-en2', 'courses-zh', 'courses-zh2', 'courses-ja', 'courses-ja-a', 'courses-ja-b', 'courses', 'judge', 'lesson', 'state', 'speech', 'writing', 'views', 'app'];
 function loadApp(saved) {
   const view = { innerHTML: '', hidden: false, value: '', setAttribute() {} }, store = saved ? { 'ipenk.v1': JSON.stringify(saved) } : {};
   const doc = { querySelector: () => view, querySelectorAll: () => [], addEventListener() {}, body: { classList: { toggle() {} } }, documentElement: { setAttribute() {}, removeAttribute() {} } };
@@ -15,7 +15,7 @@ function loadApp(saved) {
   return new Function('document', 'window', 'navigator', 'localStorage', 'location', 'confirm', `${src}
     return { S, nav, T, STR, appLang, allLessons, COURSES, buildLesson, startLesson, judgeAnswer, check, next, finish, render,
       T, STR, UT, viewWelcome, viewLearn, viewVocab, viewProfile, viewPreview, viewLesson, viewResult, vocabList, lessonIndex,
-      setL: v => { L = v; }, getL: () => L, cur, judgeSpeech, sentText, sentTiles, streakNow };`)(
+      dailyLesson, DAILY, finish, setL: v => { L = v; }, getL: () => L, cur, judgeSpeech, sentText, sentTiles, streakNow };`)(
     doc, { scrollTo() {} }, {}, ls, { protocol: 'file:' }, () => true);
 }
 const escapeHtml = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -36,7 +36,7 @@ function answerCorrectly(app, L) {
   return e;
 }
 
-for (const code of ['en', 'zh']) {
+for (const code of ['en', 'zh', 'ja']) {
   test(`${code}: every screen renders without errors`, () => {
     const app = loadApp({ course: code });
     assert.match(app.viewLearn(), /Mulai belajar/);
@@ -170,4 +170,29 @@ test('switching the language is remembered and changes the texts', () => {
   app.S.lang = 'en'; assert.match(app.viewLearn(), /Start learning/); assert.strictEqual(app.T('fb.next'), 'Continue');
   assert.strictEqual(loadApp({ course: 'en', lang: 'en' }).appLang(), 'en', 'a saved choice is read back');
   assert.match(loadApp({ course: 'en' }).viewLearn(), /data-act="lang"/, 'the toggle is on the Learn screen');
+});
+
+/* ---------- Daily practice: never runs out, never marks a lesson done ---------- */
+test('daily practice appears after the first finished lesson and is a fresh mix each time', () => {
+  for (const code of ['en', 'zh', 'ja']) {
+    const app = loadApp({ course: code });
+    assert.ok(!app.viewLearn().includes('data-act="daily"'), 'hidden before any lesson is done');
+    const ls = app.allLessons(code); app.S.done[ls[0].id] = 1; app.S.done[ls[1].id] = 1;
+    assert.ok(app.viewLearn().includes('data-act="daily"'), `${code}: shown once a lesson is done`);
+    const a = app.dailyLesson(), b = app.dailyLesson();
+    assert.strictEqual(a.id, 'daily'); assert.ok(a.words.length >= 8 && a.sentences.length >= 8);
+    assert.strictEqual(new Set(a.words.map(w => w[1])).size, a.words.length, 'no two words share a meaning');
+    const pool = new Set(ls.slice(0, 2).flatMap(l => l.words.map(w => w[0])));
+    a.words.forEach(w => assert.ok(pool.has(w[0]), 'only words from finished lessons'));
+    assert.notDeepStrictEqual(a.words.map(w => w[0]), b.words.map(w => w[0]), 'a different mix each time');
+    const queue = app.buildLesson(a, { speak: true }); assert.ok(queue.length >= 14);
+  }
+});
+test('finishing a daily practice gives XP but does not mark any lesson as done', () => {
+  const app = loadApp({ course: 'en' }); app.S.done[app.allLessons('en')[0].id] = 1;
+  const before = JSON.stringify(app.S.done), lesson = app.dailyLesson(), queue = app.buildLesson(lesson, { speak: false });
+  app.setL({ lesson, practice: true, queue, i: queue.length - 1, total: queue.length, mistakes: 0, answered: queue.length - 1, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
+  app.finish();
+  assert.strictEqual(JSON.stringify(app.S.done), before); assert.ok(app.S.xp >= 15);
+  assert.match(app.viewResult(), /Latihan harian/);
 });

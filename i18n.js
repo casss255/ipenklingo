@@ -7,6 +7,9 @@ const STR = {
     'meta.desc': 'Belajar bahasa Inggris dan Mandarin dengan kurikulum bertahap, suara contoh, dan latihan berbicara.',
     'course.en.name': 'Bahasa Inggris', 'course.en.short': 'Inggris', 'course.en.speak': 'bahasa Inggris',
     'course.zh.name': 'Bahasa Mandarin', 'course.zh.short': 'Mandarin', 'course.zh.speak': 'bahasa Mandarin',
+    'course.ja.name': 'Bahasa Jepang', 'course.ja.short': 'Jepang', 'course.ja.speak': 'bahasa Jepang',
+    'write.title': 'Latihan menulis', 'write.animate': 'Lihat urutan goresan', 'write.restart': 'Ulangi', 'write.clear': 'Hapus', 'write.check': 'Periksa tulisan', 'write.draw': 'Tulis goresan demi goresan dengan jarimu. Garis bantu muncul kalau salah.', 'write.trace': 'Ikuti garis samar dengan jarimu.', 'write.noData': 'Urutan goresan aksara ini tidak tersedia. Ikuti garis samar.', 'write.again': 'Belum mirip. Coba lagi.', 'write.progress': 'Aksara {a} dari {b}', 'write.close': 'Selesai', 'write.skip': 'Tidak bisa menulis sekarang', 'write.skipped': 'Latihan menulis dilewati', 'write.skippedText': 'Latihan menulis dimatikan selama 15 menit.', 'write.good': 'Tulisan bagus', 'write.rough': 'Belum rapi', 'write.roughText': 'Banyak goresan yang salah. Lihat urutan goresannya, lalu coba lagi nanti.', 'ex.write': 'Menulis', 'ex.writeQ': 'Tulis kata ini dengan jarimu', 'aria.write': 'Latihan menulis {x}',
+    'daily.title': 'Latihan harian', 'daily.text': 'Soal acak dari semua pelajaran yang sudah kamu selesaikan. Selalu berbeda, tidak ada habisnya.',
     'welcome.title': 'Belajar bahasa dengan kurikulum yang terarah', 'welcome.text': 'Pelajaran bertahap dari dasar sampai percakapan kerja, lengkap dengan suara contoh dan latihan berbicara.',
     'counts': '{lessons} pelajaran · {words} kata · {sentences} kalimat',
     'stat.streak': 'Hari beruntun', 'stat.xp': 'Total XP', 'stat.hearts': 'Hati',
@@ -40,6 +43,9 @@ const STR = {
     'meta.desc': 'Learn English and Mandarin with a step-by-step curriculum, sample audio and speaking practice.',
     'course.en.name': 'English', 'course.en.short': 'English', 'course.en.speak': 'English',
     'course.zh.name': 'Mandarin', 'course.zh.short': 'Mandarin', 'course.zh.speak': 'Mandarin',
+    'course.ja.name': 'Japanese', 'course.ja.short': 'Japanese', 'course.ja.speak': 'Japanese',
+    'write.title': 'Writing practice', 'write.animate': 'Show stroke order', 'write.restart': 'Restart', 'write.clear': 'Clear', 'write.check': 'Check writing', 'write.draw': 'Write stroke by stroke with your finger. A hint appears when you slip.', 'write.trace': 'Follow the faint character with your finger.', 'write.noData': 'No stroke order is available for this character. Follow the faint lines.', 'write.again': 'Not close enough. Try again.', 'write.progress': 'Character {a} of {b}', 'write.close': 'Done', 'write.skip': 'I cannot write right now', 'write.skipped': 'Writing practice skipped', 'write.skippedText': 'Writing practice is off for 15 minutes.', 'write.good': 'Nice writing', 'write.rough': 'Not tidy yet', 'write.roughText': 'Many strokes were wrong. Watch the stroke order, then try again later.', 'ex.write': 'Writing', 'ex.writeQ': 'Write this word with your finger', 'aria.write': 'Writing practice for {x}',
+    'daily.title': 'Daily practice', 'daily.text': 'Random questions from every lesson you have finished. Always different, never runs out.',
     'welcome.title': 'Learn a language with a clear curriculum', 'welcome.text': 'Step-by-step lessons from the basics to workplace conversation, with sample audio and speaking practice.',
     'counts': '{lessons} lessons · {words} words · {sentences} sentences',
     'stat.streak': 'Day streak', 'stat.xp': 'Total XP', 'stat.hearts': 'Hearts',
@@ -79,6 +85,9 @@ function T(key, p) {
   return p ? s.replace(/\{(\w+)\}/g, (m, k) => (p[k] == null ? '' : p[k])) : s;
 }
 const UT = s => (appLang() === 'en' && UNIT_EN[s]) || s;
+/* New units carry their own English labels (descEn, levelEn); the first six use the table above */
+const unitDesc = u => (appLang() === 'en' && u.descEn) || UT(u.desc);
+const unitLevel = u => (appLang() === 'en' && u.levelEn) || UT(u.level);
 const cname = c => T(`course.${c}.name`), cshort = c => T(`course.${c}.short`), cspeak = c => T(`course.${c}.speak`);
 /* Keeps the page's own language tag, the menu label and the description in step with the chosen language */
 function applyLang() {

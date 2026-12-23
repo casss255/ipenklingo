@@ -15,8 +15,9 @@ function langToggle() {
 }
 function speakBtn(text, label) { return `<button class="icon-btn" data-act="say" data-t="${esc(text)}" aria-label="${esc(T('aria.listen', { x: label || text }))}">${I.spk}</button>`; }
 function wordRow(w) {
-  const py = isZh() && w[2] ? `<span class="py">${esc(w[2])}</span>` : '';
-  return `<div class="vrow"><div><span class="w">${esc(w[0])}</span>${py}<div class="mn">${esc(w[1])}</div></div>${speakBtn(w[0])}</div>`;
+  const py = isCjk() && w[2] ? `<span class="py">${esc(w[2])}</span>` : '';
+  const pen = isCjk() && canWrite() && writableWord(w) ? `<button class="icon-btn" data-act="write" data-w="${esc(w[0])}" aria-label="${esc(T('aria.write', { x: w[0] }))}">${I.pen}</button>` : '';
+  return `<div class="vrow"><div><span class="w">${esc(w[0])}</span>${py}<div class="mn">${esc(w[1])}</div></div><div class="vact">${pen}${speakBtn(w[0])}</div></div>`;
 }
 function sentRow(s) {
   const py = s.tk ? `<div class="mn">${esc(pinyinOf(s))}</div>` : '';
@@ -48,7 +49,7 @@ function heroCard() {
   if (idx === -1) return `<section class="card hero"><span class="eyebrow">${T('hero.doneEyebrow')}</span><h2>${T('hero.doneTitle')}</h2><p class="meta">${T('hero.doneText')}</p>${prog}</section>`;
   const l = ls[idx], u = unitOf(l.id);
   return `<section class="card hero"><span class="eyebrow">${T(done ? 'hero.continue' : 'hero.start')}</span>
-    <h2>${esc(l.title)}</h2><p class="meta">${esc(T('hero.meta', { unit: u.title, desc: UT(u.desc), w: l.words.length, s: l.sentences.length }))}</p>
+    <h2>${esc(l.title)}</h2><p class="meta">${esc(T('hero.meta', { unit: u.title, desc: unitDesc(u), w: l.words.length, s: l.sentences.length }))}</p>
     ${prog}<button class="btn" data-act="open" data-id="${l.id}">${T(done ? 'btn.continue' : 'btn.start')}</button></section>`;
 }
 function goalCard() {
@@ -70,15 +71,19 @@ function unitsList() {
   return `<div class="units">${C().units.map(u => {
     const rows = u.lessons.map(l => lessonRow(l, idx++, first)).join('');
     const doneN = u.lessons.filter(l => S.done[l.id]).length;
-    return `<section><div class="unit-head"><h2><small>${esc(u.title)} · ${esc(UT(u.level))}</small>${esc(UT(u.desc))}</h2><span class="count">${doneN}/${u.lessons.length}</span></div><div class="card lessons">${rows}</div></section>`;
+    return `<section><div class="unit-head"><h2><small>${esc(u.title)} · ${esc(unitLevel(u))}</small>${esc(unitDesc(u))}</h2><span class="count">${doneN}/${u.lessons.length}</span></div><div class="card lessons">${rows}</div></section>`;
   }).join('')}</div>`;
 }
-const viewLearn = () => appbar() + statsStrip() + heroCard() + goalCard() + unitsList();
+function dailyCard() {
+  if (!allLessons(S.course).some(l => S.done[l.id])) return '';
+  return `<section class="card daily"><div><b>${T('daily.title')}</b><p class="meta">${T('daily.text')}</p></div><button class="btn small" data-act="daily">${T('btn.start')}</button></section>`;
+}
+const viewLearn = () => appbar() + statsStrip() + heroCard() + goalCard() + dailyCard() + unitsList();
 
 /* ---------- Lesson overview ---------- */
 function viewPreview() {
   const l = allLessons(S.course).find(x => x.id === nav.pv), u = unitOf(l.id), practice = !!S.done[l.id];
-  return `<div class="subbar"><button class="icon-btn" data-act="back-preview" aria-label="${esc(T('aria.back'))}">${I.back}</button><span>${esc(u.title)} · ${esc(UT(u.desc))}</span></div>
+  return `<div class="subbar"><button class="icon-btn" data-act="back-preview" aria-label="${esc(T('aria.back'))}">${I.back}</button><span>${esc(u.title)} · ${esc(unitDesc(u))}</span></div>
     <h1 class="ov-title">${esc(l.title)}</h1>
     <p class="muted">${T('row.meta', { w: l.words.length, s: l.sentences.length })}${practice ? T('pv.finished') : ''}</p>
     <div class="note-card"><span class="eyebrow">${T('pv.note')}</span><p>${esc(l.note)}</p></div>
@@ -131,7 +136,7 @@ function viewProfile() {
 /* ---------- Lesson ---------- */
 function wordPrompt(w) {
   const long = w[0].length > 14 ? ' long' : '';
-  return `<div class="card prompt"><div>${isZh() && w[2] ? `<div class="py">${esc(w[2])}</div>` : ''}<div class="big${long}">${esc(w[0])}</div></div>
+  return `<div class="card prompt"><div>${isCjk() && w[2] ? `<div class="py">${esc(w[2])}</div>` : ''}<div class="big${long}">${esc(w[0])}</div></div>
     <button class="spk" data-act="say" data-t="${esc(w[0])}" aria-label="${esc(T('aria.listenPlain'))}">${I.spk}</button></div>`;
 }
 function sentenceView(s) {
@@ -139,9 +144,9 @@ function sentenceView(s) {
   return `<span class="say-target">${s.tk.map(([h, p]) => `<span class="w"><small>${esc(p) || '&nbsp;'}</small>${esc(h)}</span>`).join('')}</span>`;
 }
 function coloredSentence(s, r) {
-  return `<span class="say-target">${displayUnits(s, r.ans, r.ok).map(u => `<span class="w ${u.good ? 'good' : 'miss'}">${u.py !== undefined ? `<small>${esc(u.py) || '&nbsp;'}</small>` : isZh() ? '<small>&nbsp;</small>' : ''}${esc(u.text)}</span>`).join('')}</span>`;
+  return `<span class="say-target">${displayUnits(s, r.ans, r.ok).map(u => `<span class="w ${u.good ? 'good' : 'miss'}">${u.py !== undefined ? `<small>${esc(u.py) || '&nbsp;'}</small>` : isCjk() ? '<small>&nbsp;</small>' : ''}${esc(u.text)}</span>`).join('')}</span>`;
 }
-const tileHtml = (t, cls, act, i) => `<button class="tile ${cls}" data-act="${act}" data-i="${i}">${t.p !== undefined && isZh() ? `<small>${esc(t.p)}</small>` : ''}${esc(t.t)}</button>`;
+const tileHtml = (t, cls, act, i) => `<button class="tile ${cls}" data-act="${act}" data-i="${i}">${t.p !== undefined && isCjk() ? `<small>${esc(t.p)}</small>` : ''}${esc(t.t)}</button>`;
 const optionHtml = (label, value, k, withPinyin) => `<button class="opt" data-act="sel" data-v="${esc(value)}" aria-pressed="${L.sel === value}"><span class="k">${k + 1}</span><span>${withPinyin ? `<small>${esc(withPinyin)}</small>` : ''}${esc(label)}</span></button>`;
 
 /* The sentence with one word hidden; once answered, the blank shows the right word */
@@ -157,7 +162,7 @@ function clozeLine(e) {
   }
   let hanzi = -1;
   return e.s.tk.map(([h, p]) => {
-    if (!/[一-鿿]/.test(h)) return `<span class="w"><small>&nbsp;</small>${esc(h)}</span>`;
+    if (!WORDLIKE.test(h)) return `<span class="w"><small>&nbsp;</small>${esc(h)}</span>`;
     hanzi++;
     return hanzi === e.idx ? blank : `<span class="w"><small>${esc(p)}</small>${esc(h)}</span>`;
   }).join('');
@@ -165,21 +170,22 @@ function clozeLine(e) {
 
 function exerciseBody(e) {
   const C1 = C();
+  if (e.type === 'write') return writeBody(e);
   if (e.type === 'mc') return `<span class="eyebrow">${T('ex.meaning')}</span><h2>${T('ex.meaningQ')}</h2>${wordPrompt(e.word)}
     <div class="options">${e.opts.map((o, k) => optionHtml(o, o, k)).join('')}</div>`;
   if (e.type === 'mcrev') return `<span class="eyebrow">${T('ex.translate')}</span><h2>${T('ex.say', { w: esc(e.word[1]) })}</h2>
-    <div class="options">${e.opts.map((o, k) => optionHtml(o[0], o[0], k, isZh() ? o[2] : '')).join('')}</div>`;
+    <div class="options">${e.opts.map((o, k) => optionHtml(o[0], o[0], k, isCjk() ? o[2] : '')).join('')}</div>`;
   if (e.type === 'match') {
     if (!e.left) { e.left = shuffle(e.pairs); e.right = shuffle(e.pairs); }
     const m = L.matched, s = L.sel || {};
     const side = (list, sd, label) => list.map(w => `<button class="pair ${m.includes(w[0]) ? 'matched' : ''} ${s.wrong === sd + w[0] ? 'wrong' : ''}" data-act="pair" data-side="${sd}" data-k="${esc(w[0])}" aria-pressed="${s[sd] === w[0]}">${label(w)}</button>`).join('');
     return `<span class="eyebrow">${T('ex.pair')}</span><h2>${T('ex.pairQ')}</h2><div class="pairs">
-      <div class="col">${side(e.left, 'L', w => (isZh() ? `<small>${esc(w[2])}</small>` : '') + esc(w[0]))}</div>
+      <div class="col">${side(e.left, 'L', w => (isCjk() ? `<small>${esc(w[2])}</small>` : '') + esc(w[0]))}</div>
       <div class="col">${side(e.right, 'R', w => esc(w[1]))}</div></div>`;
   }
   if (e.type === 'cloze') return `<span class="eyebrow">${T('ex.cloze')}</span><h2>${T('ex.clozeQ')}</h2>
     <div class="card prompt text"><div class="cloze">${clozeLine(e)}</div></div><p class="hint">${esc(e.s.id)}</p>
-    <div class="options">${e.opts.map((o, k) => optionHtml(o.t, o.t, k, isZh() ? o.p : '')).join('')}</div>`;
+    <div class="options">${e.opts.map((o, k) => optionHtml(o.t, o.t, k, isCjk() ? o.p : '')).join('')}</div>`;
   if (e.type === 'build' || e.type === 'listen') {
     const head = e.type === 'build'
       ? `<span class="eyebrow">${T('ex.build')}</span><h2>${T('ex.translateTo', { lang: esc(cspeak(S.course)) })}</h2><div class="card prompt text">${esc(e.s.id)}</div>`
@@ -188,6 +194,13 @@ function exerciseBody(e) {
       <div class="bank">${e.bank.map(t => tileHtml(t, L.picked.includes(t.i) ? 'used' : '', 'pick', t.i)).join('')}</div>`;
   }
   return speakBody(e, C1);
+}
+/* The writing exercise: while answering, an empty box that writing.js fills in; afterwards the word, read-only */
+function writeBody(e) {
+  const w = e.word, head = `<span class="eyebrow">${T('ex.write')}</span><h2>${T('ex.writeQ')}</h2>
+    <div class="card prompt text"><div>${isCjk() && w[2] ? `<div class="py">${esc(w[2])}</div>` : ''}<div>${esc(w[1])}</div></div><button class="spk" data-act="say" data-t="${esc(w[0])}" aria-label="${esc(T('aria.listenPlain'))}">${I.spk}</button></div>`;
+  if (L.state !== 'answer') return `${head}<div class="card prompt"><div class="big">${esc(w[0])}</div></div>`;
+  return `${head}<div class="writer" id="writer" data-text="${esc(w[0])}"></div><button class="skip-link" data-act="skip-write">${T('write.skip')}</button>`;
 }
 function speakBody(e, C1) {
   const r = L.result;
@@ -211,6 +224,7 @@ function canCheck(e) {
   if (e.type === 'mc' || e.type === 'mcrev' || e.type === 'cloze') return !!L.sel;
   if (e.type === 'build' || e.type === 'listen') return L.picked.length > 0;
   if (e.type === 'speak' || e.type === 'speaktr') return !!L.result;
+  if (e.type === 'write') return !!L.writeDone;
   return false;
 }
 function checkbar(e) {

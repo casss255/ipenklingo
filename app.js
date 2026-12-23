@@ -15,18 +15,31 @@ function render() {
   $('#tabs').hidden = !S.course || !!L || !!nav.pv;
   $('#tabs').innerHTML = `<div class="in">${TABS.map(([k, ic]) => `<button data-act="tab" data-tab="${k}" aria-current="${nav.tab === k ? 'page' : 'false'}">${ic}${T('tab.' + k)}</button>`).join('')}</div>`;
   applyLang();
+  mountWriter();
 }
 const goTo = (fn) => { fn(); render(); window.scrollTo(0, 0); };
 
 /* ---------- Lesson flow ---------- */
 const cur = () => L.queue[L.i];
+/* The daily practice: a lesson made on the spot from words and sentences of finished lessons, different every time. It never saves a lesson as done. */
+const DAILY = 'daily';
+function dailyLesson() {
+  const done = allLessons(S.course).filter(l => S.done[l.id]);
+  if (!done.length) return null;
+  const words = [], meanings = new Set();
+  for (const w of shuffle(done.flatMap(l => l.words))) { if (!meanings.has(w[1]) && !words.some(x => x[0] === w[0])) { meanings.add(w[1]); words.push(w); } if (words.length === 12) break; }
+  const seen = new Set(), sentences = [];
+  for (const s of shuffle(done.flatMap(l => l.sentences))) { const k = sentText(s); if (!seen.has(k)) { seen.add(k); sentences.push(s); } if (sentences.length === 10) break; }
+  return { id: DAILY, title: T('daily.title'), note: '', words, sentences };
+}
 function startLesson(id) {
   refillHearts();
-  const lesson = allLessons(S.course).find(l => l.id === id);
-  const practice = !!S.done[id];
+  const lesson = id === DAILY ? dailyLesson() : allLessons(S.course).find(l => l.id === id);
+  if (!lesson) return;
+  const practice = id === DAILY || !!S.done[id];
   if (S.hearts <= 0 && !practice) { modalNoHearts(); return; }
   const speak = canListen && S.speakOffUntil <= Date.now();
-  const queue = buildLesson(lesson, { speak });
+  const queue = buildLesson(lesson, { speak, write: isCjk() && canWrite() && S.writeOffUntil <= Date.now() });
   L = { lesson, practice, queue, i: 0, total: queue.length, mistakes: 0, answered: 0, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() };
   unlockAudio();
   render(); autoSpeak();
@@ -41,14 +54,15 @@ function autoSpeak() {
 const pinyinLine = s => (s.tk ? `<br><span style="opacity:.8">${esc(pinyinOf(s))}</span>` : '');
 function judgeAnswer(e) {
   if (e.type === 'mc') { say(e.word[0]); const ok = L.sel === e.word[1]; return { ok, fb: { html: `${esc(e.word[0])} = ${esc(e.word[1])}` } }; }
-  if (e.type === 'mcrev') { say(e.word[0]); return { ok: L.sel === e.word[0], fb: { html: `${esc(e.word[0])}${isZh() ? ` (${esc(e.word[2])})` : ''}` } }; }
+  if (e.type === 'mcrev') { say(e.word[0]); return { ok: L.sel === e.word[0], fb: { html: `${esc(e.word[0])}${isCjk() ? ` (${esc(e.word[2])})` : ''}` } }; }
   if (e.type === 'cloze') { say(sentText(e.s)); return { ok: L.sel === e.answer.t, fb: { html: `${esc(sentText(e.s))}${pinyinLine(e.s)}<br><span style="opacity:.8">${esc(e.s.id)}</span>` } }; }
   if (e.type === 'build' || e.type === 'listen') {
-    const a = tokensOf(L.picked.map(i => e.bank[i].t).join(isZh() ? '' : ' ')).join(' ');
+    const a = tokensOf(L.picked.map(i => e.bank[i].t).join(isCjk() ? '' : ' ')).join(' ');
     say(sentText(e.s));
     return { ok: sentAccepted(e.s).some(x => tokensOf(x).join(' ') === a), fb: { html: `${esc(sentText(e.s))}${pinyinLine(e.s)}${e.type === 'listen' ? `<br><span style="opacity:.8">${esc(e.s.id)}</span>` : ''}` } };
   }
-  const r = L.result, ok = r.score >= (isZh() ? 0.75 : 0.8), score = Math.round(r.score * 100);
+  if (e.type === 'write') { const ok = L.writeMistakes <= Math.max(4, cjkOf(e.word[0]).length * 4); return { ok, fb: ok ? { title: T('write.good'), html: esc(e.word[0]) } : { title: T('write.rough'), html: `${esc(e.word[0])}<br><span style="opacity:.8">${T('write.roughText')}</span>` } }; }
+  const r = L.result, ok = r.score >= (isJa() ? 0.7 : isZh() ? 0.75 : 0.8), score = Math.round(r.score * 100);
   const missed = displayUnits(e.s, r.ans, r.ok).filter(u => !u.good).map(u => u.text.replace(/[.,!?。，？！]/g, ''));
   const fb = ok
     ? { title: T(score >= 95 ? 'sp.perfect' : 'sp.good'), html: `${T('sp.match', { s: score })}${missed.length ? `${T('sp.watch')}<b>${esc(missed.join(', '))}</b>` : ''}` }
@@ -60,7 +74,7 @@ function noteMissedWord(e) {
   if (w && !L.missed.some(m => m[0] === w[0])) L.missed.push(w);
 }
 function check() {
-  const e = cur(), { ok, fb } = judgeAnswer(e), isSpeak = e.type === 'speak' || e.type === 'speaktr';
+  const e = cur(), { ok, fb } = judgeAnswer(e), isSpeak = e.type === 'speak' || e.type === 'speaktr' || e.type === 'write';
   L.feedback = fb;
   L.state = ok ? 'right' : 'wrong';
   if (!ok && !isSpeak) {
@@ -75,7 +89,7 @@ function check() {
 function next() {
   L.answered++;
   if (!L.practice && S.hearts <= 0) { L = null; render(); modalNoHearts(); return; }
-  L.i++; L.state = 'answer'; L.sel = null; L.picked = []; L.matched = []; L.result = null; L.micState = null; L.feedback = null;
+  L.i++; L.state = 'answer'; L.sel = null; L.picked = []; L.matched = []; L.result = null; L.micState = null; L.feedback = null; L.writeDone = false; L.writeMistakes = 0;
   if (L.i >= L.queue.length) finish();
   render(); window.scrollTo(0, 0); autoSpeak();
 }
@@ -89,10 +103,12 @@ function finish() {
   S.today.xp += L.xp;
   const y = new Date(); y.setDate(y.getDate() - 1);
   if (S.last !== t) { S.streak = S.last === dayStr(y) ? S.streak + 1 : 1; S.last = t; }
-  if (L.practice && S.hearts < MAX_HEARTS) { S.hearts++; L.gotHeart = true; }
   const id = L.lesson.id;
-  S.done[id] = (S.done[id] || 0) + 1;
-  S.best = Object.assign({}, S.best, { [id]: Math.max(S.best[id] || 0, L.acc) });
+  if (id !== DAILY) {
+    if (L.practice && S.hearts < MAX_HEARTS) { S.hearts++; L.gotHeart = true; }
+    S.done[id] = (S.done[id] || 0) + 1;
+    S.best = Object.assign({}, S.best, { [id]: Math.max(S.best[id] || 0, L.acc) });
+  }
   save(); sound('win');
 }
 
@@ -131,12 +147,36 @@ function skipSpeaking() {
   L.state = 'right'; L.feedback = { title: T('sp.skipped'), html: T('sp.skippedText') };
   render();
 }
+/* ---------- Writing practice ---------- */
+let activePanel = null;
+function stopWriter() { if (activePanel) { activePanel.destroy(); activePanel = null; } }
+function mountWriter() { // called after every render: fills the empty writing box of the current exercise
+  const host = document.querySelector('#writer');
+  if (!host || !L || L.finished || L.state !== 'answer') { if (!document.querySelector('#writer-modal')) stopWriter(); return; }
+  stopWriter();
+  activePanel = writerPanel(host, host.dataset.text, {
+    onFinish: m => { L.writeDone = true; L.writeMistakes = m; const b = document.querySelector('[data-act="check"]'); if (b) b.disabled = false; },
+  });
+}
+function openWriter(word) {
+  stopWriter();
+  modal(`<h3>${esc(word)}</h3><div class="writer" id="writer-modal"></div><button class="btn" data-act="close-writer">${T('write.close')}</button>`);
+  const box = $('#writer-modal');
+  activePanel = writerPanel(box, word, { onFinish: () => { box.innerHTML = `<div class="writer-top"><span class="writer-char">${esc(word)}</span></div><p class="writer-hint">${T('write.good')}</p>`; } });
+}
+function closeWriter() { stopWriter(); closeModal(); }
+function skipWriting() {
+  S.writeOffUntil = Date.now() + 15 * 60 * 1000; save(); stopWriter();
+  L.queue = L.queue.filter((e, i) => i <= L.i || e.type !== 'write');
+  L.state = 'right'; L.feedback = { title: T('write.skipped'), html: T('write.skippedText') };
+  render();
+}
 const ACTIONS = {
   'tab': b => goTo(() => { nav.tab = b.dataset.tab; nav.pv = null; }),
   'pick-course': b => goTo(() => { S.course = b.dataset.c; save(); nav.tab = 'learn'; nav.pv = null; }),
   'lang': b => { S.lang = b.dataset.v === 'en' ? 'en' : 'id'; save(); render(); },
   'theme': b => { S.theme = b.dataset.v; save(); applyTheme(); render(); },
-  'rate': b => { S.rate = +b.dataset.v; save(); render(); say(isZh() ? '你好' : 'Hello'); },
+  'rate': b => { S.rate = +b.dataset.v; save(); render(); say(isJa() ? 'こんにちは' : isZh() ? '你好' : 'Hello'); },
   'speak-on': () => { S.speakOffUntil = 0; save(); render(); toast(T('sp.on')); },
   'reset': () => {
     if (!confirm(T('confirm.reset', { short: cshort(S.course) }))) return;
@@ -145,6 +185,10 @@ const ACTIONS = {
   'locked': () => toast(T('toast.locked')),
   'open': b => goTo(() => { nav.pv = b.dataset.id; }),
   'back-preview': () => goTo(() => { nav.pv = null; }),
+  'daily': () => startLesson(DAILY),
+  'write': b => openWriter(b.dataset.w),
+  'skip-write': skipWriting,
+  'close-writer': closeWriter,
   'begin': b => { nav.pv = null; startLesson(b.dataset.id); },
   'quit': () => {
     if (L.answered > 0 && !confirm(T('confirm.quit'))) return;
@@ -153,7 +197,7 @@ const ACTIONS = {
   'say': b => say(b.dataset.t),
   'say-slow': b => say(b.dataset.t, true),
   'sel': b => { if (L.state !== 'answer') return; L.sel = b.dataset.v; render(); if (cur().type === 'mcrev') say(L.sel); },
-  'pick': b => { if (L.state !== 'answer') return; L.picked.push(+b.dataset.i); if (isZh()) say(cur().bank[+b.dataset.i].t); render(); },
+  'pick': b => { if (L.state !== 'answer') return; L.picked.push(+b.dataset.i); if (isCjk()) say(cur().bank[+b.dataset.i].t); render(); },
   'unpick': b => { if (L.state !== 'answer') return; L.picked = L.picked.filter(i => i !== +b.dataset.i); render(); },
   'pair': pickPair,
   'mic': startMic,

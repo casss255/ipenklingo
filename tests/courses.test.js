@@ -7,24 +7,24 @@ const path = require('node:path');
 
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const api = new Function(`
-  let course = 'en'; const isZh = () => course === 'zh';
-  ${['util.js', 'judge.js', 'lesson.js', 'courses-en.js', 'courses-zh.js', 'courses.js'].map(read).join('\n')}
-  return { COURSES, allLessons, setCourse: c => { course = c; }, buildLesson, sentTiles, judgeSpeech, sentText, enTokens, zhChars, enNumberWords };
+  let course = 'en'; const isZh = () => course === 'zh', isJa = () => course === 'ja', isCjk = () => isZh() || isJa();
+  ${['util.js', 'judge.js', 'lesson.js', 'courses-en.js', 'courses-en2.js', 'courses-zh.js', 'courses-zh2.js', 'courses-ja.js', 'courses-ja-a.js', 'courses-ja-b.js', 'courses.js'].map(read).join('\n')}
+  return { COURSES, allLessons, setCourse: c => { course = c; }, buildLesson, sentTiles, judgeSpeech, sentText, writableWord, cjkOf, enTokens, zhChars, enNumberWords };
 `)();
 const { COURSES, allLessons, setCourse, buildLesson, sentTiles, judgeSpeech, sentText } = api;
 
-const ORIGINAL_ORDER = { en: ['en1', 'en2', 'en3', 'en4', 'en5', 'en6'], zh: ['zh1', 'zh2', 'zh3', 'zh4', 'zh5', 'zh6'] };
-const MIN_LESSONS = { en: 24, zh: 22 };
+const ORIGINAL_ORDER = { en: ['en1', 'en2', 'en3', 'en4', 'en5', 'en6'], zh: ['zh1', 'zh2', 'zh3', 'zh4', 'zh5', 'zh6'], ja: ['ja1', 'ja2', 'ja3', 'ja4', 'ja5', 'ja6'] };
+const MIN_LESSONS = { en: 55, zh: 53, ja: 50 };
 const PINYIN = /^[\p{L}' ]+$/u; // letters with tone marks, apostrophes and spaces
 
-for (const code of ['en', 'zh']) {
+for (const code of ['en', 'zh', 'ja']) {
   const course = COURSES[code];
   const lessons = allLessons(code);
 
   test(`${code}: is a real course, not a sampler`, () => {
     assert.ok(lessons.length >= MIN_LESSONS[code], `only ${lessons.length} lessons`);
-    assert.ok(course.units.length >= 6, `only ${course.units.length} units`);
-    course.units.forEach(u => { assert.ok(u.title && u.desc && u.level, `unit ${u.title} needs title, desc and level`); assert.ok(u.lessons.length >= 3, `${u.title} is too short`); });
+    assert.ok(course.units.length >= (code === 'ja' ? 10 : 12), `only ${course.units.length} units`);
+    course.units.forEach(u => { assert.ok(u.title && u.desc && u.level && (u.descEn || u.title <= 'Unit 6'), `unit ${u.title} needs title, desc, level (and descEn from unit 7 on)`); assert.ok(u.lessons.length >= 3, `${u.title} is too short`); });
   });
 
   test(`${code}: progress saved before the rewrite still unlocks the same lessons`, () => {
@@ -110,6 +110,42 @@ test('Mandarin pinyin looks like pinyin and every Chinese token has one', () => 
       });
     });
   });
+});
+
+test('writing exercises: Mandarin and Japanese lessons get two, English never, and only with write turned on', () => {
+  for (const code of ['zh', 'ja', 'en']) {
+    setCourse(code);
+    allLessons(code).forEach(l => {
+      const withWrite = buildLesson(l, { speak: true, write: true }).filter(e => e.type === 'write'), without = buildLesson(l, { speak: true });
+      assert.ok(!without.some(e => e.type === 'write'), `${l.id}: no write unless asked`);
+      if (code === 'en') return assert.strictEqual(withWrite.length, 0);
+      assert.strictEqual(withWrite.length, l.words.some(api.writableWord) ? 2 : 0, `${l.id}: two writing exercises when a word can be written`);
+      withWrite.forEach(e => assert.ok(api.writableWord(e.word), `${l.id}: ${e.word[0]} must be one to four characters`));
+    });
+  }
+  assert.deepStrictEqual(api.cjkOf('コーヒー'), ['コ', 'ヒ'], 'the long-vowel mark is not written');
+  assert.deepStrictEqual(api.cjkOf('学生。'), ['学', '生']);
+});
+
+test('Japanese readings look like romaji and every Japanese word token has one', () => {
+  allLessons('ja').forEach(l => {
+    l.words.forEach(w => assert.ok(w[2] && PINYIN.test(w[2]), `${l.id}: word ${w[0]} romaji "${w[2]}"`));
+    l.sentences.forEach(s => {
+      assert.ok(s.tk && s.tk.length, `${l.id}: sentence must use tokens`);
+      s.tk.forEach(([text, rom]) => {
+        if (/[\p{L}\p{N}]/u.test(text)) assert.ok(rom && PINYIN.test(rom) && rom === rom.trim(), `${l.id}: "${text}" has romaji "${rom}"`);
+        else assert.strictEqual(rom, '', `${l.id}: punctuation "${text}" must have an empty reading`);
+      });
+    });
+  });
+});
+
+test('katakana and hiragana are judged alike, and spoken digits match kanji numbers', () => {
+  setCourse('ja');
+  const s = { tk: [['コーヒー', 'kōhī'], ['を', 'o'], ['二', 'ni'], ['杯', 'hai']], id: 'dua cangkir kopi' };
+  assert.strictEqual(judgeSpeech(s, ['こーひーを二杯'])?.score, 1);
+  assert.strictEqual(judgeSpeech(s, ['コーヒーを2杯'])?.score, 1);
+  assert.ok(judgeSpeech(s, ['おちゃを二杯']).score < 1);
 });
 
 test('English sentences only use letters, apostrophes and basic punctuation', () => {

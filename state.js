@@ -4,7 +4,7 @@ const MAX_HEARTS = 5, HEART_MS = 30 * 60 * 1000, GOAL = 30;
 const S = Object.assign({
   course: null, theme: 'auto', lang: 'id', rate: 1,
   xp: 0, streak: 0, last: null, today: { date: null, xp: 0 },
-  hearts: 5, heartAt: Date.now(), done: {}, best: {}, speakOffUntil: 0,
+  hearts: 5, heartAt: Date.now(), done: {}, best: {}, speakOffUntil: 0, writeOffUntil: 0,
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
@@ -16,6 +16,8 @@ applyTheme();
 
 const C = () => COURSES[S.course];
 const isZh = () => S.course === 'zh';
+const isJa = () => S.course === 'ja';
+const isCjk = () => isZh() || isJa(); // Mandarin and Japanese: no spaces, every word comes with a reading (pinyin / romaji)
 const lessonIndex = c => allLessons(c).findIndex(l => !S.done[l.id]); // first unfinished lesson, -1 when all done
 
 function refillHearts() {

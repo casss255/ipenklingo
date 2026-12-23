@@ -1,9 +1,17 @@
 /* Builds the list of exercises for one lesson. Pure: no DOM, no global state except helpers from util.js. */
 const SLOTS = ['mc', 'mc', 'match', 'cloze', 'build', 'mcrev', 'listen', 'cloze', 'build', 'speak', 'mc', 'listen', 'speaktr', 'mcrev', 'speak'];
+/* Mandarin and Japanese lessons also ask the learner to write two words with a finger */
+const SLOTS_WRITE = ['mc', 'mc', 'match', 'write', 'cloze', 'build', 'mcrev', 'listen', 'cloze', 'build', 'write', 'speak', 'mc', 'listen', 'speaktr', 'mcrev', 'speak'];
 const SPEAK_TYPES = ['speak', 'speaktr'];
 
+/* Characters a learner can write by hand (kana, kanji, hanzi); the long-vowel mark ー is not one of them */
+const WRITABLE = /[぀-ゟ゠-ヿ一-鿿々]/;
+const cjkOf = text => [...String(text)].filter(c => WRITABLE.test(c) && c !== 'ー');
+/* A word the learner can be asked to write: one to four characters (a four-character idiom fits) */
+const writableWord = w => cjkOf(w[0]).length >= 1 && cjkOf(w[0]).length <= 4;
+const WORDLIKE = /[\p{L}\p{N}]/u; // a token that is a word, not punctuation
 function sentTiles(s) {
-  if (s.tk) return s.tk.filter(t => /[一-鿿]/.test(t[0])).map(t => ({ t: t[0], p: t[1] }));
+  if (s.tk) return s.tk.filter(t => WORDLIKE.test(t[0])).map(t => ({ t: t[0], p: t[1] }));
   return s.t.replace(/[.,!?]/g, '').split(/\s+/).map(t => ({ t }));
 }
 /* Tiles from the same lesson that can serve as wrong answers */
@@ -29,18 +37,21 @@ function clozeFor(s, lesson) {
   return { s, tiles, idx, answer, opts: shuffle([answer].concat(wrong)) };
 }
 
-function buildLesson(lesson, { speak = true } = {}) {
+function buildLesson(lesson, { speak = true, write = false } = {}) {
   const W = shuffle(lesson.words), SS = shuffle(lesson.sentences);
   let wi = 0, si = 0;
   const word = () => W[wi++ % W.length];
   const sent = () => SS[si++ % SS.length];
-  const ex = SLOTS.map(type => {
-    if (type === 'mc') { const w = word(); return { type, word: w, opts: shuffle([w[1]].concat(pick(lesson.words.filter(x => x !== w).map(x => x[1]), 3))) }; }
+  const writable = shuffle(lesson.words.filter(writableWord));
+  let wr = 0;
+  const ex = (write && writable.length ? SLOTS_WRITE : SLOTS).map(type => {
+    if (type === 'write') return { type, word: writable[wr++ % writable.length] };
+    if (type === 'mc') { const w = word(); return { type, word: w, opts: shuffle([w[1]].concat(pick([...new Set(lesson.words.filter(x => x[1] !== w[1]).map(x => x[1]))], 3))) }; }
     if (type === 'mcrev') { const w = word(); return { type, word: w, opts: shuffle([w].concat(pick(lesson.words.filter(x => x !== w), 3))) }; }
     if (type === 'match') return { type, pairs: pick(lesson.words, Math.min(5, lesson.words.length)) };
     if (type === 'cloze') return Object.assign({ type }, clozeFor(sent(), lesson));
     const s = sent();
     return type === 'build' || type === 'listen' ? { type, s, bank: bankFor(s, lesson) } : { type, s };
   });
-  return ex.filter(e => speak || !SPEAK_TYPES.includes(e.type));
+  return ex.filter(e => (speak || !SPEAK_TYPES.includes(e.type)) && (write || e.type !== 'write'));
 }

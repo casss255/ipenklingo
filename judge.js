@@ -1,4 +1,4 @@
-/* Text matching for typed/spoken answers. Uses isZh() from app.js. */
+/* Text matching for typed/spoken answers. Uses isZh(), isJa() and isCjk() from state.js. */
 const EN_ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const EN_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 /* 0-99 as English words, so "25" heard by the recognizer matches "twenty five" */
@@ -30,7 +30,14 @@ function zhChars(s) {
   return s.replace(/\d+/g, m => zhNum(m)).replace(/两/g, '二').replace(/[她它]/g, '他')
     .replace(/[^一-鿿]/g, '').split('');
 }
-const tokensOf = s => isZh() ? zhChars(s) : enTokens(s);
+/* Japanese: kana and kanji only; katakana is compared as hiragana, so コーヒー and こーひー match, and digits are read as kanji numbers */
+const kataToHira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+function jaChars(s) {
+  return kataToHira(s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\d+/g, m => zhNum(m)))
+    .replace(/[^぀-ゟ一-鿿ー々]/g, '').split('');
+}
+const cjkChars = s => isJa() ? jaChars(s) : zhChars(s);
+const tokensOf = s => isZh() ? zhChars(s) : isJa() ? jaChars(s) : enTokens(s);
 
 /* LCS: how many target tokens were matched, and which ones */
 function align(target, heard) {
@@ -59,10 +66,10 @@ function judgeSpeech(sentence, alts) {
 /* Map normalized tokens back to the original words/characters, for coloring */
 function displayUnits(sentence, ans, okFlags) {
   const units = [];
-  if (isZh() && ans === sentText(sentence)) {
-    sentence.tk.forEach(([h, p]) => { const ch = zhChars(h); if (ch.length) units.push({ text: h, py: p, n: ch.length }); });
-  } else if (isZh()) {
-    ans.split('').forEach(ch => { const n = zhChars(ch).length; if (n) units.push({ text: ch, n }); });
+  if (isCjk() && ans === sentText(sentence)) {
+    sentence.tk.forEach(([h, p]) => { const ch = cjkChars(h); if (ch.length) units.push({ text: h, py: p, n: ch.length }); });
+  } else if (isCjk()) {
+    ans.split('').forEach(ch => { const n = cjkChars(ch).length; if (n) units.push({ text: ch, n }); });
   } else {
     ans.split(/\s+/).forEach(w => { const n = enTokens(w).length; if (n) units.push({ text: w, n }); });
   }

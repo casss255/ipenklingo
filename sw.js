@@ -1,11 +1,11 @@
 // Ganti angka versi ini setiap kali index.html diubah agar HP mengambil versi baru.
-const VERSION = 'lingo-v5';
+const VERSION = 'lingo-v6';
 // Several apps share this origin (casss255.github.io), so only touch caches that belong to this one.
 const PREFIX = 'lingo-';
 const SHELL = [
   './', './index.html', './style.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './util.js', './i18n.js', './icons.js', './courses-en.js', './courses-zh.js', './courses.js', './judge.js', './lesson.js',
-  './state.js', './speech.js', './views.js', './app.js',
+  './util.js', './i18n.js', './icons.js', './courses-en.js', './courses-en2.js', './courses-zh.js', './courses-zh2.js', './courses-ja.js', './courses-ja-a.js', './courses-ja-b.js', './courses.js', './judge.js', './lesson.js',
+  './state.js', './vendor/hanzi-writer.min.js', './speech.js', './writing.js', './views.js', './app.js',
 ];
 
 self.addEventListener('install', e => {
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Font Google dan file lain: pakai cache dulu, simpan saat pertama kali diambil.
-  if (url.origin === location.origin || url.host.endsWith('googleapis.com') || url.host.endsWith('gstatic.com')) {
+  if (url.origin === location.origin || url.host.endsWith('googleapis.com') || url.host === 'cdn.jsdelivr.net' || url.host.endsWith('gstatic.com')) {
     e.respondWith(caches.match(req, { cacheName: VERSION }).then(hit => hit || fetch(req).then(res => {
       if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
