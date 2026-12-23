@@ -1,4 +1,4 @@
-# Ipenk Lingo
+# Casss Lingo
 
 Aplikasi belajar bahasa Inggris dan Mandarin dengan kurikulum bertahap: catatan tata bahasa, kosakata, latihan soal, suara contoh, dan latihan bicara yang mengecek pengucapan.
 

@@ -1,10 +1,10 @@
 // Ganti angka versi ini setiap kali index.html diubah agar HP mengambil versi baru.
-const VERSION = 'lingo-v4';
+const VERSION = 'lingo-v5';
 // Several apps share this origin (casss255.github.io), so only touch caches that belong to this one.
 const PREFIX = 'lingo-';
 const SHELL = [
   './', './index.html', './style.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './util.js', './icons.js', './courses-en.js', './courses-zh.js', './courses.js', './judge.js', './lesson.js',
+  './util.js', './i18n.js', './icons.js', './courses-en.js', './courses-zh.js', './courses.js', './judge.js', './lesson.js',
   './state.js', './speech.js', './views.js', './app.js',
 ];
 

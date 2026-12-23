@@ -2,7 +2,7 @@
 let nav = { tab: 'learn', pv: null, q: '' };
 let L = null; // the lesson in progress
 
-const TABS = [['learn', 'Belajar', I.path], ['vocab', 'Kosakata', I.vocab], ['profile', 'Profil', I.user]];
+const TABS = [['learn', I.path], ['vocab', I.vocab], ['profile', I.user]];
 function render() {
   refillHearts();
   document.body.classList.toggle('in-lesson', !!L);
@@ -13,7 +13,8 @@ function render() {
   else if (nav.pv) v.innerHTML = viewPreview();
   else v.innerHTML = nav.tab === 'profile' ? viewProfile() : nav.tab === 'vocab' ? viewVocab() : viewLearn();
   $('#tabs').hidden = !S.course || !!L || !!nav.pv;
-  $('#tabs').innerHTML = `<div class="in">${TABS.map(([k, n, ic]) => `<button data-act="tab" data-tab="${k}" aria-current="${nav.tab === k ? 'page' : 'false'}">${ic}${n}</button>`).join('')}</div>`;
+  $('#tabs').innerHTML = `<div class="in">${TABS.map(([k, ic]) => `<button data-act="tab" data-tab="${k}" aria-current="${nav.tab === k ? 'page' : 'false'}">${ic}${T('tab.' + k)}</button>`).join('')}</div>`;
+  applyLang();
 }
 const goTo = (fn) => { fn(); render(); window.scrollTo(0, 0); };
 
@@ -50,8 +51,8 @@ function judgeAnswer(e) {
   const r = L.result, ok = r.score >= (isZh() ? 0.75 : 0.8), score = Math.round(r.score * 100);
   const missed = displayUnits(e.s, r.ans, r.ok).filter(u => !u.good).map(u => u.text.replace(/[.,!?。，？！]/g, ''));
   const fb = ok
-    ? { title: score >= 95 ? 'Pengucapan sempurna' : 'Bagus, sudah jelas', html: `Kecocokan ${score}%${missed.length ? `. Perhatikan: <b>${esc(missed.join(', '))}</b>` : ''}` }
-    : { title: e.type === 'speaktr' ? 'Belum tepat' : 'Belum jelas', html: `Kecocokan ${score}%. ${missed.length ? `Bagian yang perlu diperbaiki: <b>${esc(missed.join(', '))}</b>. ` : ''}Contoh yang benar: ${esc(r.ans)}` };
+    ? { title: T(score >= 95 ? 'sp.perfect' : 'sp.good'), html: `${T('sp.match', { s: score })}${missed.length ? `${T('sp.watch')}<b>${esc(missed.join(', '))}</b>` : ''}` }
+    : { title: T(e.type === 'speaktr' ? 'sp.notExact' : 'sp.unclear'), html: `${T('sp.match', { s: score })}. ${missed.length ? `${T('sp.fix')}<b>${esc(missed.join(', '))}</b>. ` : ''}${T('sp.correct')}${esc(r.ans)}` };
   return { ok, fb };
 }
 function noteMissedWord(e) {
@@ -101,7 +102,7 @@ function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''
 function modalNoHearts() {
   refillHearts();
   const mins = Math.ceil((HEART_MS - (Date.now() - S.heartAt)) / 60000);
-  modal(`<h3>Hati kamu habis</h3><p>1 hati terisi lagi dalam ${mins} menit. Sambil menunggu, ulangi pelajaran yang sudah selesai untuk mendapat 1 hati.</p><button class="btn" data-act="close-modal">Oke</button>`);
+  modal(`<h3>${T('hearts.out')}</h3><p>${T('hearts.text', { m: mins })}</p><button class="btn" data-act="close-modal">${T('ok')}</button>`);
 }
 let toastT = 0;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2400); }
@@ -116,7 +117,7 @@ function pickPair(b) {
     else { L.sel = { wrong: side + k }; sound(false); }
   }
   render();
-  if (L.matched.length === e.pairs.length) { L.state = 'right'; L.feedback = { title: 'Semua cocok' }; render(); }
+  if (L.matched.length === e.pairs.length) { L.state = 'right'; L.feedback = { title: T('all.match') }; render(); }
 }
 function startMic() {
   if (L.micState === 'listening') { stopListen(); return; }
@@ -127,25 +128,26 @@ function startMic() {
 function skipSpeaking() {
   S.speakOffUntil = Date.now() + 15 * 60 * 1000; save(); stopListen();
   L.queue = L.queue.filter((e, i) => i <= L.i || (e.type !== 'speak' && e.type !== 'speaktr'));
-  L.state = 'right'; L.feedback = { title: 'Latihan bicara dilewati', html: 'Latihan bicara dimatikan selama 15 menit.' };
+  L.state = 'right'; L.feedback = { title: T('sp.skipped'), html: T('sp.skippedText') };
   render();
 }
 const ACTIONS = {
   'tab': b => goTo(() => { nav.tab = b.dataset.tab; nav.pv = null; }),
   'pick-course': b => goTo(() => { S.course = b.dataset.c; save(); nav.tab = 'learn'; nav.pv = null; }),
+  'lang': b => { S.lang = b.dataset.v === 'en' ? 'en' : 'id'; save(); render(); },
   'theme': b => { S.theme = b.dataset.v; save(); applyTheme(); render(); },
   'rate': b => { S.rate = +b.dataset.v; save(); render(); say(isZh() ? '你好' : 'Hello'); },
-  'speak-on': () => { S.speakOffUntil = 0; save(); render(); toast('Latihan bicara aktif lagi'); },
+  'speak-on': () => { S.speakOffUntil = 0; save(); render(); toast(T('sp.on')); },
   'reset': () => {
-    if (!confirm(`Hapus semua progres ${C().short}? XP dan hari beruntun tetap.`)) return;
+    if (!confirm(T('confirm.reset', { short: cshort(S.course) }))) return;
     allLessons(S.course).forEach(l => { delete S.done[l.id]; delete S.best[l.id]; }); save(); render();
   },
-  'locked': () => toast('Selesaikan pelajaran sebelumnya dulu'),
+  'locked': () => toast(T('toast.locked')),
   'open': b => goTo(() => { nav.pv = b.dataset.id; }),
   'back-preview': () => goTo(() => { nav.pv = null; }),
   'begin': b => { nav.pv = null; startLesson(b.dataset.id); },
   'quit': () => {
-    if (L.answered > 0 && !confirm('Keluar sekarang? Progres pelajaran ini akan hilang.')) return;
+    if (L.answered > 0 && !confirm(T('confirm.quit'))) return;
     stopListen(); L = null; render();
   },
   'say': b => say(b.dataset.t),

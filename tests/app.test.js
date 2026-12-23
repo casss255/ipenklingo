@@ -6,15 +6,15 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FILES = ['util', 'icons', 'courses-en', 'courses-zh', 'courses', 'judge', 'lesson', 'state', 'speech', 'views', 'app'];
+const FILES = ['util', 'i18n', 'icons', 'courses-en', 'courses-zh', 'courses', 'judge', 'lesson', 'state', 'speech', 'views', 'app'];
 function loadApp(saved) {
-  const view = { innerHTML: '', hidden: false, value: '' }, store = saved ? { 'ipenk.v1': JSON.stringify(saved) } : {};
+  const view = { innerHTML: '', hidden: false, value: '', setAttribute() {} }, store = saved ? { 'ipenk.v1': JSON.stringify(saved) } : {};
   const doc = { querySelector: () => view, querySelectorAll: () => [], addEventListener() {}, body: { classList: { toggle() {} } }, documentElement: { setAttribute() {}, removeAttribute() {} } };
   const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } };
   const src = FILES.map(f => fs.readFileSync(path.join(__dirname, '..', `${f}.js`), 'utf8')).join('\n');
   return new Function('document', 'window', 'navigator', 'localStorage', 'location', 'confirm', `${src}
-    return { S, nav, allLessons, COURSES, buildLesson, startLesson, judgeAnswer, check, next, finish, render,
-      viewWelcome, viewLearn, viewVocab, viewProfile, viewPreview, viewLesson, viewResult, vocabList, lessonIndex,
+    return { S, nav, T, STR, appLang, allLessons, COURSES, buildLesson, startLesson, judgeAnswer, check, next, finish, render,
+      T, STR, UT, viewWelcome, viewLearn, viewVocab, viewProfile, viewPreview, viewLesson, viewResult, vocabList, lessonIndex,
       setL: v => { L = v; }, getL: () => L, cur, judgeSpeech, sentText, sentTiles, streakNow };`)(
     doc, { scrollTo() {} }, {}, ls, { protocol: 'file:' }, () => true);
 }
@@ -129,4 +129,45 @@ test('the offline file list in sw.js covers every file the page loads', () => {
   assert.ok(loaded.length >= 14, 'found the page files');
   loaded.forEach(f => assert.ok(sw.includes(`'./${f}'`), `${f} is missing from SHELL in sw.js`));
   FILES.forEach(f => assert.ok(html.includes(`./${f}.js`), `${f}.js is not loaded by index.html`));
+});
+
+/* ---------- App language (interface only) ---------- */
+test('the app is called Casss Lingo everywhere and the old name is gone', () => {
+  for (const f of ['index.html', 'manifest.webmanifest', 'views.js', 'README.md', 'style.css']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    assert.ok(!/ipenk lingo/i.test(text), `${f} still says Ipenk Lingo`);
+  }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), /<title>Casss Lingo<\/title>/);
+  assert.match(loadApp({ course: 'en' }).viewLearn(), /Casss Lingo/);
+});
+test('Indonesian and English have exactly the same texts, and every T("key") in the code exists', () => {
+  const app = loadApp(), id = Object.keys(app.STR.id).sort(), en = Object.keys(app.STR.en).sort();
+  assert.deepStrictEqual(en, id, 'both languages need the same keys');
+  const used = new Set();
+  for (const f of ['views.js', 'app.js']) for (const m of fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/\bT\(\s*'([\w.]+)'/g)) used.add(m[1]);
+  for (const k of ['mic.listening', 'mic.denied', 'mic.silent', 'mic.error', 'praise.0', 'praise.1', 'praise.2', 'praise.3']) used.add(k); // keys built at run time
+  for (const k of [...used].filter(k => k.endsWith('.'))) used.delete(k);
+  for (const k of used) assert.ok(id.includes(k), `missing text: ${k}`);
+  for (const k of id) { const a = (app.STR.id[k].match(/\{\w+\}/g) || []).sort().join(), b = (app.STR.en[k].match(/\{\w+\}/g) || []).sort().join(); assert.strictEqual(a, b, `placeholders differ in ${k}`); }
+});
+test('English mode: every screen is in English, the lesson plays through, and nothing shows a raw key', () => {
+  for (const code of ['en', 'zh']) {
+    const app = loadApp({ course: code, lang: 'en' });
+    const screens = [app.viewLearn(), app.viewVocab(), app.viewProfile(), app.viewWelcome()];
+    for (const html of screens) assert.ok(!/\b(?:tab|aria|prof|ex|fb|res|sp|mic|hero|vocab|row|pv|stat|theme|rate|course)\.[a-zA-Z]+/.test(html.replace(/https?:\/\/\S+/g, '')), 'a raw key is visible');
+    assert.match(app.viewLearn(), /Start learning/); assert.match(app.viewLearn(), /Beginner/); assert.match(app.viewProfile(), /Appearance/); assert.match(app.viewVocab(), /No vocabulary yet/);
+    assert.ok(!/Mulai belajar|Hari beruntun|Kosakata\b/.test(app.viewLearn() + app.viewProfile()), 'no Indonesian interface text left');
+    const lesson = app.allLessons(code)[0], queue = app.buildLesson(lesson, { speak: true });
+    app.setL({ lesson, practice: false, queue, i: 0, total: queue.length, mistakes: 0, answered: 0, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
+    const seen = new Set();
+    for (let i = 0; i < queue.length; i++) { app.getL().i = i; app.getL().state = 'answer'; const html = app.viewLesson(); seen.add(queue[i].type); assert.ok(html.length > 100); assert.ok(!/Periksa|Terjemahkan|Pasangkan|Berbicara/.test(html), `${queue[i].type} has Indonesian text`); }
+    assert.ok(seen.size >= 6);
+  }
+});
+test('switching the language is remembered and changes the texts', () => {
+  const app = loadApp({ course: 'en' });
+  assert.strictEqual(app.appLang(), 'id'); assert.match(app.viewLearn(), /Mulai belajar/);
+  app.S.lang = 'en'; assert.match(app.viewLearn(), /Start learning/); assert.strictEqual(app.T('fb.next'), 'Continue');
+  assert.strictEqual(loadApp({ course: 'en', lang: 'en' }).appLang(), 'en', 'a saved choice is read back');
+  assert.match(loadApp({ course: 'en' }).viewLearn(), /data-act="lang"/, 'the toggle is on the Learn screen');
 });

@@ -1,4 +1,4 @@
-/* Ipenk Lingo: a calm, compact interface. One accent color, flat surfaces, 1px borders. */
+/* Casss Lingo: a calm, compact interface. One accent color, flat surfaces, 1px borders. */
 :root {
   --bg: #F5F6F8; --surface: #FFFFFF; --sunk: #EDEFF3; --line: #E1E5EB; --line-strong: #CBD2DC;
   --ink: #0F1729; --ink-2: #344054; --muted: #667085;
@@ -236,7 +236,7 @@ body.in-lesson #view { padding-bottom: 0; min-height: 100vh; min-height: 100dvh;
 .choice button small { display: block; color: var(--muted); font-size: 13px; }
 .choice button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .choice button[aria-pressed="true"] .code { background: var(--accent); color: var(--accent-ink); }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 10px; background: var(--sunk); gap: 3px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 10px; background: var(--sunk); gap: 3px; }
 .seg button { min-height: 38px; border-radius: 8px; font-weight: 600; font-size: 14px; text-align: center; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 23, 41, .12); }
 .danger-link { color: var(--bad); font-weight: 600; font-size: 14px; min-height: 48px; margin-top: 12px; }
@@ -257,3 +257,10 @@ body.in-lesson #view { padding-bottom: 0; min-height: 100vh; min-height: 100dvh;
 
 @media (max-width: 420px) { .tiles { grid-template-columns: 1fr 1fr; } .tiles div:nth-child(3) { border-left: 0; } .tiles div:nth-child(n+3) { border-top: 1px solid var(--line); } }
 @media (prefers-reduced-motion: reduce) { .mic.listening svg, .pair.wrong { animation: none; } .bar i { transition: none; } }
+
+/* app-language switch (ID | EN) */
+.appbar-end { display: flex; align-items: center; gap: 8px; }
+.lang-toggle { display: inline-grid; grid-auto-flow: column; padding: 2px; border-radius: 16px; background: var(--sunk); }
+.lang-toggle button { min-width: 34px; height: 28px; padding: 0 8px; border-radius: 14px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--muted); }
+.lang-toggle button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 23, 41, .12); }
+.welcome-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

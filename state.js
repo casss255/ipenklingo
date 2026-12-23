@@ -2,7 +2,7 @@
 const KEY = 'ipenk.v1';
 const MAX_HEARTS = 5, HEART_MS = 30 * 60 * 1000, GOAL = 30;
 const S = Object.assign({
-  course: null, theme: 'auto', rate: 1,
+  course: null, theme: 'auto', lang: 'id', rate: 1,
   xp: 0, streak: 0, last: null, today: { date: null, xp: 0 },
   hearts: 5, heartAt: Date.now(), done: {}, best: {}, speakOffUntil: 0,
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
