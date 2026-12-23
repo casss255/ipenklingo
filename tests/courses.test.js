@@ -8,8 +8,8 @@ const path = require('node:path');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const api = new Function(`
   let course = 'en'; const isZh = () => course === 'zh', isJa = () => course === 'ja', isCjk = () => isZh() || isJa();
-  ${['util.js', 'judge.js', 'lesson.js', 'courses-en.js', 'courses-en2.js', 'courses-zh.js', 'courses-zh2.js', 'courses-ja.js', 'courses-ja-a.js', 'courses-ja-b.js', 'courses.js'].map(read).join('\n')}
-  return { COURSES, allLessons, setCourse: c => { course = c; }, buildLesson, sentTiles, judgeSpeech, sentText, writableWord, cjkOf, enTokens, zhChars, enNumberWords };
+  ${['util.js', 'judge.js', 'lesson.js', 'courses-en.js', 'courses-en2.js', 'courses-zh.js', 'courses-zh2.js', 'courses-ja.js', 'courses-ja-a.js', 'courses-ja-b.js', 'courses-core-en.js', 'courses-core-zh.js', 'courses-core-ja.js', 'courses.js', 'core.js'].map(read).join('\n')}
+  return { COURSES, allLessons, setCourse: c => { course = c; }, buildLesson, sentTiles, judgeSpeech, sentText, writableWord, cjkOf, CORE_DATA, coreWords, coreSetCount, enTokens, zhChars, enNumberWords };
 `)();
 const { COURSES, allLessons, setCourse, buildLesson, sentTiles, judgeSpeech, sentText } = api;
 
@@ -111,6 +111,19 @@ test('Mandarin pinyin looks like pinyin and every Chinese token has one', () => 
     });
   });
 });
+
+for (const code of ['en', 'zh', 'ja']) {
+  test(`${code}: the core vocabulary is long, well formed, and every set of 10 can be quizzed`, () => {
+    const data = api.CORE_DATA[code], words = api.coreWords(code);
+    assert.ok(data.length >= 1700, `only ${data.length} core words`);
+    assert.ok(api.coreSetCount(code) >= 150, `only ${api.coreSetCount(code)} sets`);
+    assert.strictEqual(new Set(data.map(w => w[0])).size, data.length, 'a word is listed twice');
+    assert.strictEqual(new Set(data.map(w => w[1])).size, data.length, 'two words share a meaning, the multiple-choice options would clash');
+    data.forEach(w => { assert.strictEqual(w.length, code === 'en' ? 2 : 3, `${w[0]}: wrong shape`); if (code !== 'en') assert.ok(PINYIN.test(w[2]), `${w[0]}: reading "${w[2]}"`); });
+    const lessonWords = new Set(allLessons(code).flatMap(l => l.words.map(w => w[0])));
+    assert.ok(words.every(w => !lessonWords.has(w[0])), 'words taught in lessons are left out of the sets');
+  });
+}
 
 test('writing exercises: Mandarin and Japanese lessons get two, English never, and only with write turned on', () => {
   for (const code of ['zh', 'ja', 'en']) {

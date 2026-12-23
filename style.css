@@ -281,3 +281,9 @@ body.in-lesson #view { padding-bottom: 0; min-height: 100vh; min-height: 100dvh;
 .writer-btns { display: flex; gap: 8px; } .writer-btns .btn { width: auto; min-height: 38px; }
 .vact { display: flex; align-items: center; gap: 2px; }
 .modal .writer { margin-bottom: 16px; }
+
+/* core vocabulary */
+.core { margin-top: 26px; } .core-sub { margin: -4px 2px 12px; max-width: 60ch; }
+.core-level { margin-bottom: 10px; } .core-level summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; font-weight: 600; font-size: 15px; cursor: pointer; list-style: none; }
+.core-level summary::-webkit-details-marker { display: none; } .core-level summary::after { content: ''; width: 8px; height: 8px; margin-left: 10px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
+.core-level[open] summary::after { transform: rotate(-135deg); } .core-level summary .count { margin-left: auto; }

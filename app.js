@@ -22,7 +22,7 @@ const goTo = (fn) => { fn(); render(); window.scrollTo(0, 0); };
 /* ---------- Lesson flow ---------- */
 const cur = () => L.queue[L.i];
 /* The daily practice: a lesson made on the spot from words and sentences of finished lessons, different every time. It never saves a lesson as done. */
-const DAILY = 'daily';
+const DAILY = 'daily', REVIEW = 'review';
 function dailyLesson() {
   const done = allLessons(S.course).filter(l => S.done[l.id]);
   if (!done.length) return null;
@@ -32,15 +32,22 @@ function dailyLesson() {
   for (const s of shuffle(done.flatMap(l => l.sentences))) { const k = sentText(s); if (!seen.has(k)) { seen.add(k); sentences.push(s); } if (sentences.length === 10) break; }
   return { id: DAILY, title: T('daily.title'), note: '', words, sentences };
 }
+function reviewLesson() {
+  const words = srsDueWords(S.course).slice(0, 15);
+  return words.length ? { id: REVIEW, title: T('review.title'), note: '', words, sentences: [] } : null;
+}
+/* kind: 'daily', 'review' (spaced repetition), 'deck' (a core set) or null for a normal lesson */
+const kindOf = id => id === DAILY ? 'daily' : id === REVIEW ? 'review' : id.startsWith('core-') ? 'deck' : null;
 function startLesson(id) {
   refillHearts();
-  const lesson = id === DAILY ? dailyLesson() : allLessons(S.course).find(l => l.id === id);
+  const kind = kindOf(id);
+  const lesson = kind === 'daily' ? dailyLesson() : kind === 'review' ? reviewLesson() : kind === 'deck' ? coreDeck(id) : allLessons(S.course).find(l => l.id === id);
   if (!lesson) return;
-  const practice = id === DAILY || !!S.done[id];
+  const practice = !!kind || !!S.done[id];
   if (S.hearts <= 0 && !practice) { modalNoHearts(); return; }
   const speak = canListen && S.speakOffUntil <= Date.now();
-  const queue = buildLesson(lesson, { speak, write: isCjk() && canWrite() && S.writeOffUntil <= Date.now() });
-  L = { lesson, practice, queue, i: 0, total: queue.length, mistakes: 0, answered: 0, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() };
+  const queue = kind === 'review' || kind === 'deck' ? buildReview(lesson.words, wordPool(S.course), { both: kind === 'deck' }) : buildLesson(lesson, { speak, write: isCjk() && canWrite() && S.writeOffUntil <= Date.now() });
+  L = { lesson, kind, practice, queue, i: 0, total: queue.length, mistakes: 0, answered: 0, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() };
   unlockAudio();
   render(); autoSpeak();
 }
@@ -69,6 +76,13 @@ function judgeAnswer(e) {
     : { title: T(e.type === 'speaktr' ? 'sp.notExact' : 'sp.unclear'), html: `${T('sp.match', { s: score })}. ${missed.length ? `${T('sp.fix')}<b>${esc(missed.join(', '))}</b>. ` : ''}${T('sp.correct')}${esc(r.ans)}` };
   return { ok, fb };
 }
+/* Spaced repetition: a word is graded once per session, by the first answer it gets (a repeat after a mistake, or the same word asked the other way round, does not count again) */
+function gradeOnce(word, ok) {
+  L.graded = L.graded || new Set();
+  if (L.graded.has(word[0])) return;
+  L.graded.add(word[0]); srsGrade(S.course, word, ok);
+}
+function gradeFirstTry(e, ok) { if (e.word) gradeOnce(e.word, ok); }
 function noteMissedWord(e) {
   const w = e.word || (e.answer && L.lesson.words.find(x => x[0] === e.answer.t));
   if (w && !L.missed.some(m => m[0] === w[0])) L.missed.push(w);
@@ -81,8 +95,9 @@ function check() {
     L.mistakes++;
     noteMissedWord(e);
     if (!L.practice) { if (S.hearts >= MAX_HEARTS) S.heartAt = Date.now(); S.hearts = Math.max(0, S.hearts - 1); save(); }
-    L.queue.push(Object.assign({}, e, { left: null, right: null }));
+    L.queue.push(Object.assign({}, e, { left: null, right: null, retry: true }));
   }
+  if (L.kind === 'review' || L.kind === 'deck') gradeFirstTry(e, ok);
   sound(ok);
   render();
 }
@@ -104,11 +119,12 @@ function finish() {
   const y = new Date(); y.setDate(y.getDate() - 1);
   if (S.last !== t) { S.streak = S.last === dayStr(y) ? S.streak + 1 : 1; S.last = t; }
   const id = L.lesson.id;
-  if (id !== DAILY) {
-    if (L.practice && S.hearts < MAX_HEARTS) { S.hearts++; L.gotHeart = true; }
+  if (!L.kind || L.kind === 'deck') {
+    if (!L.kind && L.practice && S.hearts < MAX_HEARTS) { S.hearts++; L.gotHeart = true; }
     S.done[id] = (S.done[id] || 0) + 1;
     S.best = Object.assign({}, S.best, { [id]: Math.max(S.best[id] || 0, L.acc) });
   }
+  if (!L.kind) srsAdd(S.course, L.lesson.words);
   save(); sound('win');
 }
 
@@ -130,10 +146,13 @@ function pickPair(b) {
   if (side === 'L') say(k);
   if (L.sel.L && L.sel.R) {
     if (L.sel.L === L.sel.R) { L.matched.push(k); L.sel = null; sound(true); }
-    else { L.sel = { wrong: side + k }; sound(false); }
+    else { (L.pairMiss = L.pairMiss || new Set()).add(L.sel.L).add(L.sel.R); L.sel = { wrong: side + k }; sound(false); }
   }
   render();
-  if (L.matched.length === e.pairs.length) { L.state = 'right'; L.feedback = { title: T('all.match') }; render(); }
+  if (L.matched.length === e.pairs.length) {
+    if (L.kind === 'review' || L.kind === 'deck') e.pairs.forEach(w => gradeOnce(w, !(L.pairMiss && L.pairMiss.has(w[0]))));
+    L.state = 'right'; L.feedback = { title: T('all.match') }; render();
+  }
 }
 function startMic() {
   if (L.micState === 'listening') { stopListen(); return; }
@@ -186,6 +205,8 @@ const ACTIONS = {
   'open': b => goTo(() => { nav.pv = b.dataset.id; }),
   'back-preview': () => goTo(() => { nav.pv = null; }),
   'daily': () => startLesson(DAILY),
+  'review': () => startLesson(REVIEW),
+  'deck': b => startLesson(b.dataset.id),
   'write': b => openWriter(b.dataset.w),
   'skip-write': skipWriting,
   'close-writer': closeWriter,

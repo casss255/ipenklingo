@@ -6,16 +6,16 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const FILES = ['util', 'i18n', 'icons', 'courses-en', 'courses-en2', 'courses-zh', 'courses-zh2', 'courses-ja', 'courses-ja-a', 'courses-ja-b', 'courses', 'judge', 'lesson', 'state', 'speech', 'writing', 'views', 'app'];
+const FILES = ['util', 'i18n', 'icons', 'courses-en', 'courses-en2', 'courses-zh', 'courses-zh2', 'courses-ja', 'courses-ja-a', 'courses-ja-b', 'courses-core-en', 'courses-core-zh', 'courses-core-ja', 'courses', 'core', 'srs', 'judge', 'lesson', 'state', 'speech', 'writing', 'views', 'app'];
 function loadApp(saved) {
   const view = { innerHTML: '', hidden: false, value: '', setAttribute() {} }, store = saved ? { 'ipenk.v1': JSON.stringify(saved) } : {};
-  const doc = { querySelector: () => view, querySelectorAll: () => [], addEventListener() {}, body: { classList: { toggle() {} } }, documentElement: { setAttribute() {}, removeAttribute() {} } };
+  const doc = { querySelector: sel => (sel === '#writer' || sel === '#writer-modal' ? null : view), querySelectorAll: () => [], addEventListener() {}, body: { classList: { toggle() {} } }, documentElement: { setAttribute() {}, removeAttribute() {} } };
   const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } };
   const src = FILES.map(f => fs.readFileSync(path.join(__dirname, '..', `${f}.js`), 'utf8')).join('\n');
   return new Function('document', 'window', 'navigator', 'localStorage', 'location', 'confirm', `${src}
     return { S, nav, T, STR, appLang, allLessons, COURSES, buildLesson, startLesson, judgeAnswer, check, next, finish, render,
       T, STR, UT, viewWelcome, viewLearn, viewVocab, viewProfile, viewPreview, viewLesson, viewResult, vocabList, lessonIndex,
-      dailyLesson, DAILY, finish, setL: v => { L = v; }, getL: () => L, cur, judgeSpeech, sentText, sentTiles, streakNow };`)(
+      dailyLesson, DAILY, REVIEW, finish, srsAdd, srsGrade, srsDueWords, srsOf, buildReview, wordPool, reviewLesson, coreSetCount, coreWords, coreDeck, CORE_DATA, dayStr, startLesson, setL: v => { L = v; }, getL: () => L, cur, check, next, judgeSpeech, sentText, sentTiles, streakNow };`)(
     doc, { scrollTo() {} }, {}, ls, { protocol: 'file:' }, () => true);
 }
 const escapeHtml = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -191,8 +191,83 @@ test('daily practice appears after the first finished lesson and is a fresh mix 
 test('finishing a daily practice gives XP but does not mark any lesson as done', () => {
   const app = loadApp({ course: 'en' }); app.S.done[app.allLessons('en')[0].id] = 1;
   const before = JSON.stringify(app.S.done), lesson = app.dailyLesson(), queue = app.buildLesson(lesson, { speak: false });
-  app.setL({ lesson, practice: true, queue, i: queue.length - 1, total: queue.length, mistakes: 0, answered: queue.length - 1, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
+  app.setL({ lesson, kind: 'daily', practice: true, queue, i: queue.length - 1, total: queue.length, mistakes: 0, answered: queue.length - 1, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
   app.finish();
   assert.strictEqual(JSON.stringify(app.S.done), before); assert.ok(app.S.xp >= 15);
   assert.match(app.viewResult(), /Latihan harian/);
+});
+
+/* ---------- Spaced repetition and core sets ---------- */
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+test('spaced repetition: new words are due today, a right answer pushes the next review out, a wrong one brings it back to tomorrow', () => {
+  const app = loadApp({ course: 'en' }), words = app.allLessons('en')[0].words;
+  app.srsAdd('en', words); assert.strictEqual(app.srsDueWords('en').length, words.length, 'all due today');
+  app.srsGrade('en', words[0], true); app.srsGrade('en', words[1], false);
+  assert.deepStrictEqual([app.srsOf('en')[words[0][0]].b, app.srsOf('en')[words[1][0]].b], [1, 1]);
+  assert.strictEqual(app.srsDueWords('en').length, words.length - 2, 'graded words are not due today any more');
+  for (let i = 0; i < 12; i++) app.srsGrade('en', words[0], true);
+  assert.strictEqual(app.srsOf('en')[words[0][0]].b, 7, 'the top box is the last');
+  const entry = app.srsOf('en')[words[0][0]]; assert.ok(entry.d > app.dayStr(), 'next review is in the future');
+  entry.d = daysAgo(3); app.srsOf('en')[words[2][0]].d = daysAgo(1);
+  assert.strictEqual(app.srsDueWords('en')[0][0], words[0][0], 'the longest overdue word comes first');
+  app.srsAdd('en', words); assert.strictEqual(app.srsOf('en')[words[0][0]].b, 7, 'adding again never resets a word');
+});
+test('finishing a normal lesson puts its words into spaced repetition; review and daily never mark lessons done', () => {
+  const app = loadApp({ course: 'en' }), lesson = app.allLessons('en')[0];
+  app.startLesson(lesson.id); const L = app.getL(); L.i = L.queue.length - 1; L.answered = L.queue.length - 1; app.finish();
+  assert.ok(app.S.done[lesson.id]); assert.strictEqual(app.srsDueWords('en').length, lesson.words.length);
+  const before = JSON.stringify(app.S.done);
+  app.startLesson(app.REVIEW); const R = app.getL();
+  assert.strictEqual(R.kind, 'review'); assert.ok(R.queue.every(e => ['mc', 'mcrev', 'match'].includes(e.type)), 'words only');
+  R.i = R.queue.length - 1; R.answered = R.queue.length - 1; app.finish();
+  assert.strictEqual(JSON.stringify(app.S.done), before);
+});
+test('a review grades only the first answer to a word, and a match grades its pairs', () => {
+  const app = loadApp({ course: 'en' }), words = app.allLessons('en')[0].words;
+  app.srsAdd('en', words); app.startLesson(app.REVIEW); const L = app.getL(), e = L.queue.find(x => x.type === 'mc' || x.type === 'mcrev');
+  L.i = L.queue.indexOf(e); L.sel = e.type === 'mc' ? 'definitely wrong' : 'definitely wrong'; app.check();
+  assert.strictEqual(app.srsOf('en')[e.word[0]].b, 1, 'a miss sends the word to box 1');
+  const retry = L.queue[L.queue.length - 1]; assert.ok(retry.retry, 'the repeat is marked');
+  L.i = L.queue.length - 1; L.state = 'answer'; L.sel = retry.type === 'mc' ? retry.word[1] : retry.word[0]; app.check();
+  assert.strictEqual(app.srsOf('en')[e.word[0]].b, 1, 'the repeat does not promote it');
+});
+test('review sets are solvable: four different options, every word asked, in every course', () => {
+  for (const code of ['en', 'zh', 'ja']) {
+    const app = loadApp({ course: code }), words = app.allLessons(code).slice(0, 3).flatMap(l => l.words).slice(0, 10), pool = app.wordPool(code);
+    for (let run = 0; run < 5; run++) {
+      const ex = app.buildReview(words, pool, { both: true });
+      assert.strictEqual(ex.filter(e => e.type === 'mc').length, 10); assert.strictEqual(ex.filter(e => e.type === 'mcrev').length, 10);
+      ex.forEach(e => {
+        if (e.type === 'mc') { assert.strictEqual(new Set(e.opts).size, 4); assert.ok(e.opts.includes(e.word[1])); }
+        if (e.type === 'mcrev') { assert.strictEqual(new Set(e.opts.map(o => o[0])).size, 4); assert.ok(e.opts.some(o => o[0] === e.word[0])); }
+      });
+    }
+    assert.strictEqual(app.buildReview(words, pool).length, 10 + 2, 'one question per word plus two matching rounds');
+  }
+});
+test('core sets: a deck of 10 can be played and finished, marks only itself as done, and the Learn tab lists the sets', () => {
+  const app = loadApp({ course: 'en' });
+  const words = app.allLessons('en').flatMap(l => l.words).slice(0, 10).filter((w, i, a) => a.findIndex(x => x[1] === w[1]) === i);
+  const deck = { id: 'core-en-1', title: 'Set 1', note: '', words, sentences: [] }, queue = app.buildReview(words, app.wordPool('en'), { both: true });
+  app.setL({ lesson: deck, kind: 'deck', practice: true, queue, i: queue.length - 1, total: queue.length, mistakes: 0, answered: queue.length - 1, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
+  const hearts = app.S.hearts; app.finish();
+  assert.ok(app.S.done['core-en-1']); assert.strictEqual(app.S.hearts, hearts); assert.ok(Object.keys(app.S.done).length === 1);
+  if (app.coreSetCount('en') > 0) { const html = app.viewLearn(); assert.ok(html.includes('data-act="deck"') && html.includes('core-en-1')); }
+});
+test('the review card shows up only when words are due', () => {
+  const app = loadApp({ course: 'en' }); assert.ok(!app.viewLearn().includes('data-act="review"'));
+  app.srsAdd('en', app.allLessons('en')[0].words); assert.ok(app.viewLearn().includes('data-act="review"'));
+});
+
+test('a word is graded once per session: asking it both ways and in a match gives one step up, not three', () => {
+  const app = loadApp({ course: 'en' }), words = app.allLessons('en')[0].words;
+  app.srsAdd('en', words);
+  const queue = app.buildReview(words, app.wordPool('en'), { both: true });
+  app.setL({ lesson: { id: 'review', title: 'x', words, sentences: [] }, kind: 'review', practice: true, queue, i: 0, total: queue.length, mistakes: 0, answered: 0, missed: [], state: 'answer', sel: null, picked: [], matched: [], result: null, start: Date.now() });
+  const L = app.getL();
+  for (L.i = 0; L.i < L.queue.length; L.i++) {
+    const e = L.queue[L.i]; L.state = 'answer';
+    if (e.type === 'mc') { L.sel = e.word[1]; app.check(); } else if (e.type === 'mcrev') { L.sel = e.word[0]; app.check(); }
+  }
+  assert.ok(words.every(w => app.srsOf('en')[w[0]].b === 1), 'every word moved up exactly one box');
 });

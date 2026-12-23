@@ -10,6 +10,8 @@ Aplikasi belajar bahasa Inggris, Mandarin, dan Jepang dengan kurikulum bertahap 
 | Pelajaran | 55 | 53 | 50 |
 | Kosakata | 441 kata | 506 kata | 677 kata |
 | Contoh kalimat | 440 | 424 | 451 |
+| Kosakata inti (set 10 kata) | 1.806 kata, 180 set | 1.893 kata, 189 set | 1.548 kata, 154 set |
+| **Total kosakata** | **±2.250** | **±2.400** | **±2.225** |
 | Tingkat | pemula sampai mahir | pemula sampai HSK 6 | dari nol (hiragana) sampai N2 |
 
 Inggris dan Mandarin: unit 1-6 dari pemula sampai percakapan kerja, unit 7-12 tingkat lanjut (bisnis, akademik, idiom dan 成语, tata bahasa lanjut, bahasa formal). Jepang: hiragana dan katakana, lalu partikel, bentuk ます dan て, sampai keigo, bisnis, berita, dan budaya. Selain pelajaran, ada **Latihan harian** yang tidak pernah habis (lihat di bawah).
@@ -35,6 +37,9 @@ Buka `https://casss255.github.io/ipenklingo/` di **Safari**, tekan **Share**, la
 | `courses-en.js`, `courses-en2.js` | Materi Inggris (unit 1-6 dan unit 7-12) |
 | `courses-zh.js`, `courses-zh2.js` | Materi Mandarin (unit 1-6 dan unit 7-12) |
 | `courses-ja.js`, `courses-ja-a.js`, `courses-ja-b.js` | Materi Jepang (unit 1-5 dan unit 6-10) |
+| `courses-core-en.js`, `courses-core-zh.js`, `courses-core-ja.js` | Daftar kosakata inti |
+| `core.js`, `srs.js` | Set kosakata inti dan pengulangan berjarak |
+| `writing.js`, `vendor/` | Latihan menulis aksara (Hanzi Writer) |
 | `i18n.js` | Teks antarmuka Indonesia dan Inggris |
 | `scripts/check-course.js` | Pemeriksa materi saat menulis pelajaran baru |
 | `courses.js` | Daftar kursus |
@@ -44,6 +49,14 @@ Buka `https://casss255.github.io/ipenklingo/` di **Safari**, tekan **Share**, la
 | `speech.js` | Suara contoh dan pengenalan suara |
 | `views.js`, `app.js`, `icons.js` | Layar, alur pelajaran, ikon |
 | `sw.js` | Service worker (offline) |
+
+## Ulasan kata (pengulangan berjarak)
+
+Setiap kata dari pelajaran atau set yang selesai masuk jadwal ulasan (kotak Leitner). Jawaban benar menjauhkan ulasan berikutnya (1, 2, 4, 8, 16, 32, 64 hari), jawaban salah mengembalikan kata ke besok. Kartu **Ulasan kata** di tab Belajar muncul kalau ada kata yang jatuh tempo: soal pilihan ganda dua arah dan pasangkan kata, tanpa hati. Satu kata dinilai sekali per sesi, dari jawaban pertamanya.
+
+## Kosakata inti
+
+Daftar kata paling sering dipakai (`courses-core-en.js`, `-zh.js`, `-ja.js`), dipotong jadi set 10 kata dan dikelompokkan per level (10 set). Kata yang sudah diajarkan pelajaran otomatis dilewati. Periksa daftar baru dengan `node scripts/check-core.js <en|zh|ja> <NAMA_KONSTANTA> <file> [jumlahMinimal]`: setiap arti harus berbeda supaya pilihan ganda tidak bentrok.
 
 ## Latihan menulis (Mandarin dan Jepang)
 

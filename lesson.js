@@ -37,6 +37,21 @@ function clozeFor(s, lesson) {
   return { s, tiles, idx, answer, opts: shuffle([answer].concat(wrong)) };
 }
 
+/* Word-only practice (spaced repetition reviews and core sets): multiple choice each way and matching, no sentences.
+   "both" asks every word in both directions; otherwise each word is asked once, in a random direction. pool supplies the wrong answers. */
+function buildReview(words, pool, { both = false } = {}) {
+  const ex = [];
+  const meaningsFor = w => [...new Set(pool.filter(x => x[1] !== w[1]).map(x => x[1]))];
+  const targetsFor = w => pool.filter(x => x[0] !== w[0]);
+  words.forEach(w => {
+    const mc = { type: 'mc', word: w, opts: shuffle([w[1]].concat(pick(meaningsFor(w), 3))) };
+    const rev = { type: 'mcrev', word: w, opts: shuffle([w].concat(pick(targetsFor(w), 3))) };
+    if (both) ex.push(mc, rev); else ex.push(Math.random() < 0.5 ? mc : rev);
+  });
+  for (let i = 0; i + 5 <= words.length; i += 5) ex.push({ type: 'match', pairs: words.slice(i, i + 5) });
+  return shuffle(ex);
+}
+
 function buildLesson(lesson, { speak = true, write = false } = {}) {
   const W = shuffle(lesson.words), SS = shuffle(lesson.sentences);
   let wi = 0, si = 0;

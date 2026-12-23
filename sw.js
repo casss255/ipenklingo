@@ -1,10 +1,10 @@
 // Ganti angka versi ini setiap kali index.html diubah agar HP mengambil versi baru.
-const VERSION = 'lingo-v6';
+const VERSION = 'lingo-v7';
 // Several apps share this origin (casss255.github.io), so only touch caches that belong to this one.
 const PREFIX = 'lingo-';
 const SHELL = [
   './', './index.html', './style.css', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './util.js', './i18n.js', './icons.js', './courses-en.js', './courses-en2.js', './courses-zh.js', './courses-zh2.js', './courses-ja.js', './courses-ja-a.js', './courses-ja-b.js', './courses.js', './judge.js', './lesson.js',
+  './util.js', './i18n.js', './core.js', './srs.js', './icons.js', './courses-en.js', './courses-en2.js', './courses-zh.js', './courses-zh2.js', './courses-ja.js', './courses-ja-a.js', './courses-ja-b.js', './courses-core-en.js', './courses-core-zh.js', './courses-core-ja.js', './courses.js', './judge.js', './lesson.js',
   './state.js', './vendor/hanzi-writer.min.js', './speech.js', './writing.js', './views.js', './app.js',
 ];
 

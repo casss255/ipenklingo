@@ -78,7 +78,26 @@ function dailyCard() {
   if (!allLessons(S.course).some(l => S.done[l.id])) return '';
   return `<section class="card daily"><div><b>${T('daily.title')}</b><p class="meta">${T('daily.text')}</p></div><button class="btn small" data-act="daily">${T('btn.start')}</button></section>`;
 }
-const viewLearn = () => appbar() + statsStrip() + heroCard() + goalCard() + dailyCard() + unitsList();
+function reviewCard() {
+  const n = srsDueWords(S.course).length;
+  if (!n) return '';
+  return `<section class="card daily"><div><b>${T('review.title')}</b><p class="meta">${T('review.text', { n })}</p></div><button class="btn small" data-act="review">${T('btn.start')}</button></section>`;
+}
+/* Core vocabulary: sets of 10 words in levels of 10 sets; the first level with an unfinished set is open */
+function coreSection() {
+  const total = coreSetCount(S.course); if (!total) return '';
+  const done = n => !!S.done[coreId(S.course, n)], doneCount = Array.from({ length: total }, (_, i) => i + 1).filter(done).length;
+  const levels = Math.ceil(total / CORE_LEVEL), firstOpen = Array.from({ length: levels }, (_, lv) => lv).find(lv => Array.from({ length: CORE_LEVEL }, (_, i) => lv * CORE_LEVEL + i + 1).some(n => n <= total && !done(n)));
+  return `<section class="core"><div class="unit-head"><h2><small>${T('core.progress', { a: doneCount, b: total })}</small>${T('core.title')}</h2></div><p class="muted small core-sub">${T('core.sub')}</p>
+    ${Array.from({ length: levels }, (_, lv) => {
+      const nums = Array.from({ length: CORE_LEVEL }, (_, i) => lv * CORE_LEVEL + i + 1).filter(n => n <= total), got = nums.filter(done).length;
+      return `<details class="core-level"${lv === firstOpen ? ' open' : ''}><summary><span>${T('core.level', { n: lv + 1 })}</span><span class="count">${got}/${nums.length}</span></summary><div class="card lessons">${nums.map(n => {
+        const d = done(n), a = (n - 1) * CORE_SET + 1;
+        return `<button class="row ${d ? 'done' : 'current'}" data-act="deck" data-id="${coreId(S.course, n)}"><span class="num">${d ? I.check : n}</span><span><span class="t">${T('core.set', { n })}</span><span class="m">${T('core.range', { a, b: a + CORE_SET - 1 })}</span></span><span class="end">${d && S.best[coreId(S.course, n)] ? S.best[coreId(S.course, n)] + '%' : ''}${I.chev}</span></button>`;
+      }).join('')}</div></details>`;
+    }).join('')}</section>`;
+}
+const viewLearn = () => appbar() + statsStrip() + heroCard() + goalCard() + reviewCard() + dailyCard() + unitsList() + coreSection();
 
 /* ---------- Lesson overview ---------- */
 function viewPreview() {

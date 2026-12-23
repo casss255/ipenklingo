@@ -4,7 +4,7 @@ const MAX_HEARTS = 5, HEART_MS = 30 * 60 * 1000, GOAL = 30;
 const S = Object.assign({
   course: null, theme: 'auto', lang: 'id', rate: 1,
   xp: 0, streak: 0, last: null, today: { date: null, xp: 0 },
-  hearts: 5, heartAt: Date.now(), done: {}, best: {}, speakOffUntil: 0, writeOffUntil: 0,
+  hearts: 5, heartAt: Date.now(), done: {}, best: {}, srs: {}, speakOffUntil: 0, writeOffUntil: 0,
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
